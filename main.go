@@ -2,20 +2,15 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"time"
 
-	cdp "github.com/chromedp/chromedp"
+	"github.com/PuerkitoBio/goquery"
 	"github.com/joho/godotenv"
+	cdp "github.com/chromedp/chromedp"
 )
 
-func main() {
-	envVars, e := godotenv.Read(".env")
-	if e != nil {
-		log.Fatal("Couldn't load env file")
-	}
-
+func extract(resTable, username, password string) (string, error) {
 	ctx, cancel := cdp.NewContext(context.Background())
 	defer cancel()
 
@@ -37,10 +32,6 @@ func main() {
 	defer cancel()
 
 	loginURL := "https://quera.org/accounts/login"
-	tableURL := envVars["RESULT_TABLE"]
-
-	username := envVars["USERNAME"]
-	password := envVars["PASSWORD"]
 
 	var htmlContent string
 
@@ -54,15 +45,26 @@ func main() {
 		cdp.SendKeys(`input[name="password"]`, password),
 		cdp.Click(`button[type="submit"]`),
 		cdp.Sleep(3*time.Second),
-		cdp.Navigate(tableURL),
+		cdp.Navigate(resTable),
 		cdp.WaitVisible(`table`),
 		cdp.OuterHTML(`table`, &htmlContent, cdp.ByQuery),
 	)
 
 	if err != nil {
-		log.Fatal(err)
+		return "", err
 	}
 
-	fmt.Println("Extracted table HTML:")
-	fmt.Println(htmlContent)
+	return htmlContent, nil
+}
+
+func main() {
+	envVars, e := godotenv.Read(".env")
+	if e != nil {
+		log.Fatal("Couldn't load env file")
+	}
+
+	content, err := extract(envVars["RESULT_TABLE"], envVars["USERNAME"], envVars["PASSWORD"])
+	if err != nil {
+		log.Fatal(err)
+	}
 }
