@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
-	"github.com/joho/godotenv"
 	cdp "github.com/chromedp/chromedp"
+	"github.com/joho/godotenv"
 )
 
 func extract(resTable, username, password string) (string, error) {
@@ -57,6 +59,41 @@ func extract(resTable, username, password string) (string, error) {
 	return htmlContent, nil
 }
 
+func parser(content string) (map[string]int, error) {
+	data, err := goquery.NewDocumentFromReader(strings.NewReader(content))
+	if err != nil {
+		return map[string]int{}, nil
+	}
+	extractedData := make(map[string]int)
+	questionsSign := make(map[int]string)
+	table := data.Find("table")
+
+	// collect questions' name
+	table.Find("thead tr:last-child").Each(func(_ int, tr *goquery.Selection) {
+		tr.Find("th").Each(func(i int, th *goquery.Selection) {
+			th.Find("a").Each(func(_ int, a *goquery.Selection) {
+				questionName := strings.TrimSpace(a.Text())
+				questionsSign[i] = questionName
+				extractedData[questionName] = 0
+			})
+		})
+	})
+
+	// collect count of submisions for each quesiton
+	table.Find("tbody tr").Each(func(_ int, tr *goquery.Selection) {
+		idx := 0
+		tr.Find("td div:not([style])").Each(func(_ int, div *goquery.Selection) {
+			text := strings.TrimSpace(div.Text())
+			if text == "بدون نمره" {
+				extractedData[questionsSign[idx]]++
+			}
+			idx++
+		})
+	})
+
+	return extractedData, nil
+}
+
 func main() {
 	envVars, e := godotenv.Read(".env")
 	if e != nil {
@@ -67,4 +104,10 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+
+	tableData, err := parser(content)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(tableData)
 }
